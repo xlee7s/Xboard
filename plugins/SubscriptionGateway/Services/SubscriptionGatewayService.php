@@ -1,6 +1,6 @@
 <?php
 
-namespace Plugin\SubscriptionRiskControl\Services;
+namespace Plugin\SubscriptionGateway\Services;
 
 use App\Models\User;
 use App\Utils\Helper;
@@ -8,12 +8,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-class SubscriptionRiskService
+class SubscriptionGatewayService
 {
-    private const REQUEST_TABLE = 'v2_subscription_risk_requests';
-    private const EVENT_TABLE = 'v2_subscription_risk_events';
-    private const WATCHLIST_TABLE = 'v2_subscription_risk_watchlist';
-    private const BANLIST_TABLE = 'v2_subscription_risk_banlist';
+    private const REQUEST_TABLE = 'v2_subscription_gateway_requests';
+    private const EVENT_TABLE = 'v2_subscription_gateway_events';
+    private const WATCHLIST_TABLE = 'v2_subscription_gateway_watchlist';
+    private const BANLIST_TABLE = 'v2_subscription_gateway_banlist';
 
     /**
      * @return array{action: 'token'|'token_uuid'|'ua_blocked', reasons: array<int, string>, reset: bool, email?: string}|null
@@ -75,7 +75,7 @@ class SubscriptionRiskService
             $this->recordEvent($user->id, $action, $reasons, $ip, $userAgent, $normal, $high, $now);
 
             if ($config['enable_log']) {
-                Log::warning('SubscriptionRiskControl reset subscription credentials', [
+                Log::warning('SubscriptionGateway reset subscription credentials', [
                     'user_id' => $user->id,
                     'action' => $action,
                     'reasons' => $reasons,

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
-        $requests = 'v2_subscription_risk_requests';
+        $requests = 'v2_subscription_gateway_requests';
         if (!Schema::hasTable($requests)) {
             return;
         }
@@ -24,7 +24,7 @@ return new class extends Migration {
 
     public function down(): void
     {
-        $requests = 'v2_subscription_risk_requests';
+        $requests = 'v2_subscription_gateway_requests';
         if (!Schema::hasTable($requests)) {
             return;
         }

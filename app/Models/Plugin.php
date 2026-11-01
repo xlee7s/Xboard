@@ -43,7 +43,7 @@ class Plugin extends Model
 		'scheduled_token_reset',
 		'subscribe_rate_reset',
 		'invite_traffic_reward',
-		'subscription_risk_control'
+		'subscription_gateway'
     ];
 
     protected $guarded = [

@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ $title }}</title>
-  <link rel="stylesheet" href="/plugins/subscription_risk_control/admin-dashboard.css?v=2.2.10">
-  <link rel="stylesheet" href="/plugins/subscription_risk_control/admin-dashboard-extra.css?v=2.2.10">
+  <link rel="stylesheet" href="/plugins/subscription_gateway/admin-dashboard.css?v=3.0.0">
+  <link rel="stylesheet" href="/plugins/subscription_gateway/admin-dashboard-extra.css?v=3.0.0">
 </head>
 <body>
   <main class="src-page">
     <header class="src-header">
       <div>
-        <h1>订阅封控</h1>
+        <h1>订阅网关</h1>
         <p>订阅拉取异常检测、观察名单与人工解除</p>
       </div>
       <div class="src-header-actions">
@@ -70,7 +70,7 @@
     </section>
   </div>
   <div class="src-toast" id="toast" role="status"></div>
-  <script>window.SUBSCRIPTION_RISK_CONTROL = { adminPath: @json($admin_path), embedded: @json($embedded) };</script>
-  <script src="/plugins/subscription_risk_control/admin-dashboard.js?v=2.2.10" defer></script>
+  <script>window.SUBSCRIPTION_GATEWAY = { adminPath: @json($admin_path), embedded: @json($embedded) };</script>
+  <script src="/plugins/subscription_gateway/admin-dashboard.js?v=3.0.0" defer></script>
 </body>
 </html>

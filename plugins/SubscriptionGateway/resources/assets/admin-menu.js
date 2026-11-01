@@ -3,7 +3,7 @@
 
   // Reuse Xboard's existing plugin-management route. A standalone hash route
   // would be rejected by the compiled admin SPA after a browser refresh.
-  var dashboardHash = '#/config/plugin?subscription-risk-control=1';
+  var dashboardHash = '#/config/plugin?subscription-gateway=1';
 
   function findPluginManagementItem() {
     return Array.prototype.slice.call(document.querySelectorAll('a, [role="link"]')).find(function (node) {
@@ -12,15 +12,15 @@
   }
 
   function addMenu() {
-    if (document.getElementById('subscription-risk-control-menu-link') || !window.settings || !window.settings.secure_path) return;
+    if (document.getElementById('subscription-gateway-menu-link') || !window.settings || !window.settings.secure_path) return;
     var pluginItem = findPluginManagementItem();
     if (!pluginItem) return;
 
     var securePath = String(window.settings.secure_path).replace(/^\/+|\/+$/g, '');
     var link = pluginItem.cloneNode(true);
-    link.id = 'subscription-risk-control-menu-link';
-    link.href = '/' + securePath + '/subscription-risk-control';
-    link.setAttribute('aria-label', '订阅封控管理');
+    link.id = 'subscription-gateway-menu-link';
+    link.href = '/' + securePath + '/subscription-gateway';
+    link.setAttribute('aria-label', '订阅网关管理');
     link.removeAttribute('aria-current');
     link.removeAttribute('data-active');
     // The source item can be the currently selected plugin page. Start clear;
@@ -43,12 +43,12 @@
       return node.nodeType === Node.TEXT_NODE && (node.nodeValue || '').indexOf('插件管理') !== -1;
     });
     if (textNode) {
-      textNode.nodeValue = textNode.nodeValue.replace('插件管理', '订阅封控');
+      textNode.nodeValue = textNode.nodeValue.replace('插件管理', '订阅网关');
     } else {
       var textElement = Array.prototype.slice.call(link.querySelectorAll('*')).find(function (node) {
         return (node.textContent || '').replace(/\s+/g, '') === '插件管理';
       });
-      if (textElement) textElement.textContent = '订阅封控';
+      if (textElement) textElement.textContent = '订阅网关';
     }
 
     pluginItem.insertAdjacentElement('afterend', link);
@@ -65,7 +65,7 @@
   }
 
   function setMenuSelected(selected) {
-    var link = document.getElementById('subscription-risk-control-menu-link');
+    var link = document.getElementById('subscription-gateway-menu-link');
     if (!link) return;
     link.style.setProperty('background', selected ? '#eef2f7' : 'transparent', 'important');
     link.setAttribute('aria-current', selected ? 'page' : 'false');
@@ -75,8 +75,8 @@
     items.forEach(function (item) {
       if (item === link) return;
       if (selected) {
-        if (!item.dataset.subscriptionRiskBackground) {
-          item.dataset.subscriptionRiskBackground = JSON.stringify([
+        if (!item.dataset.subscriptionGatewayBackground) {
+          item.dataset.subscriptionGatewayBackground = JSON.stringify([
             item.style.getPropertyValue('background'),
             item.style.getPropertyPriority('background'),
             item.style.getPropertyValue('box-shadow'),
@@ -87,27 +87,27 @@
         item.style.setProperty('box-shadow', 'none', 'important');
         return;
       }
-      if (!item.dataset.subscriptionRiskBackground) return;
-      var original = JSON.parse(item.dataset.subscriptionRiskBackground);
+      if (!item.dataset.subscriptionGatewayBackground) return;
+      var original = JSON.parse(item.dataset.subscriptionGatewayBackground);
       if (original[0]) item.style.setProperty('background', original[0], original[1]);
       else item.style.removeProperty('background');
       if (original[2]) item.style.setProperty('box-shadow', original[2], original[3]);
       else item.style.removeProperty('box-shadow');
-      delete item.dataset.subscriptionRiskBackground;
+      delete item.dataset.subscriptionGatewayBackground;
     });
   }
 
   function openDashboard(url) {
-    var existing = document.getElementById('subscription-risk-control-frame');
+    var existing = document.getElementById('subscription-gateway-frame');
     if (existing) {
       existing.querySelector('iframe').src = url;
       layoutDashboard(existing);
       return;
     }
     var shell = document.createElement('section');
-    shell.id = 'subscription-risk-control-frame';
+    shell.id = 'subscription-gateway-frame';
     shell.style.cssText = 'position:fixed;z-index:9999;background:#f6f7fb';
-    shell.innerHTML = '<iframe title="订阅封控" src="' + url.replace(/"/g, '&quot;') + '" style="display:block;width:100%;height:100%;border:0;background:#f6f7fb"></iframe>';
+    shell.innerHTML = '<iframe title="订阅网关" src="' + url.replace(/"/g, '&quot;') + '" style="display:block;width:100%;height:100%;border:0;background:#f6f7fb"></iframe>';
     document.body.appendChild(shell);
     layoutDashboard(shell);
   }
@@ -123,13 +123,13 @@
   }
 
   function closeDashboard() {
-    var shell = document.getElementById('subscription-risk-control-frame');
+    var shell = document.getElementById('subscription-gateway-frame');
     if (shell) shell.remove();
     setMenuSelected(false);
   }
 
   function syncDashboardRoute() {
-    var link = document.getElementById('subscription-risk-control-menu-link');
+    var link = document.getElementById('subscription-gateway-menu-link');
     if (!link) return;
     if (window.location.hash === dashboardHash) {
       setMenuSelected(true);
@@ -143,12 +143,12 @@
   // this right-side content and clears this item's selected state.
   document.addEventListener('click', function (event) {
     var target = event.target.closest('a, [role="link"]');
-    if (!target || target.id === 'subscription-risk-control-menu-link') return;
-    if (document.getElementById('subscription-risk-control-frame')) closeDashboard();
+    if (!target || target.id === 'subscription-gateway-menu-link') return;
+    if (document.getElementById('subscription-gateway-frame')) closeDashboard();
   }, true);
 
   window.addEventListener('resize', function () {
-    var shell = document.getElementById('subscription-risk-control-frame');
+    var shell = document.getElementById('subscription-gateway-frame');
     if (shell) layoutDashboard(shell);
   });
 
@@ -156,7 +156,7 @@
   // browser back and browser forward all restore the matching page state.
   window.addEventListener('hashchange', syncDashboardRoute);
   window.addEventListener('message', function (event) {
-    if (event.origin !== window.location.origin || !event.data || event.data.type !== 'subscription-risk-control:back-to-dashboard') return;
+    if (event.origin !== window.location.origin || !event.data || event.data.type !== 'subscription-gateway:back-to-dashboard') return;
     history.pushState(null, '', window.location.pathname + window.location.search + '#/');
     syncDashboardRoute();
   });

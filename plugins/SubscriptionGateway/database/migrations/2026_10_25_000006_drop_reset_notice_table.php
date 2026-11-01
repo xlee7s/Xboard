@@ -10,7 +10,7 @@ return new class extends Migration {
      */
     public function up(): void
     {
-        Schema::dropIfExists('v2_subscription_risk_reset_notices');
+        Schema::dropIfExists('v2_subscription_gateway_reset_notices');
     }
 
     public function down(): void

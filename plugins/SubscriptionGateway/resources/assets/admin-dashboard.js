@@ -1,8 +1,8 @@
 (function () {
   'use strict';
 
-  var state = window.SUBSCRIPTION_RISK_CONTROL || {};
-  var base = '/api/v2/' + String(state.adminPath || '').replace(/^\/+|\/+$/g, '') + '/subscription-risk-control';
+  var state = window.SUBSCRIPTION_GATEWAY || {};
+  var base = '/api/v2/' + String(state.adminPath || '').replace(/^\/+|\/+$/g, '') + '/subscription-gateway';
   var toast = document.getElementById('toast');
   var confirmModal = document.getElementById('confirm-modal');
   var confirmResolve = null;

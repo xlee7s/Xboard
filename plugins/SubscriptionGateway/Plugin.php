@@ -1,6 +1,6 @@
 <?php
 
-namespace Plugin\SubscriptionRiskControl;
+namespace Plugin\SubscriptionGateway;
 
 use App\Models\Plugin as PluginModel;
 use App\Models\User;
@@ -12,14 +12,16 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
-use Plugin\SubscriptionRiskControl\Services\SubscriptionRiskService;
+use Illuminate\Support\Facades\Schema;
+use Plugin\SubscriptionGateway\Services\SubscriptionGatewayService;
 
 class Plugin extends AbstractPlugin
 {
-    private const ASSET_VERSION = '2.2.10';
+    private const ASSET_VERSION = '3.0.0';
 
     public function boot(): void
     {
+        $this->migrateLegacyStorage();
         $this->migrateHighRiskDefaults();
         $this->normalizeHighRiskThresholds();
         $this->removeLegacyManualReleaseConfig();
@@ -28,7 +30,28 @@ class Plugin extends AbstractPlugin
         $this->ensurePublishedAssets();
         $this->registerAdminMenuInjector();
         $this->registerInvalidTokenInterceptor();
+        $this->listen('client.subscribe.unavailable', fn () => $this->interceptSubscriptionUnavailable());
         $this->filter('client.subscribe.servers', [$this, 'inspectSubscription'], 1);
+    }
+
+    /** Rename old risk-control tables once without discarding their records. */
+    private function migrateLegacyStorage(): void
+    {
+        $tables = [
+            'v2_subscription_risk_requests' => 'v2_subscription_gateway_requests',
+            'v2_subscription_risk_events' => 'v2_subscription_gateway_events',
+            'v2_subscription_risk_watchlist' => 'v2_subscription_gateway_watchlist',
+            'v2_subscription_risk_banlist' => 'v2_subscription_gateway_banlist',
+        ];
+
+        foreach ($tables as $legacy => $current) {
+            if (!Schema::hasTable($legacy) || Schema::hasTable($current)) {
+                continue;
+            }
+
+            Schema::rename($legacy, $current);
+            Log::info("SubscriptionGateway table migrated: {$legacy} -> {$current}");
+        }
     }
 
     public function schedule(Schedule $schedule): void
@@ -51,7 +74,7 @@ class Plugin extends AbstractPlugin
             $decision = $this->service()->inspect($user, $request, $this->getConfig());
         } catch (\Throwable $e) {
             // A risk-control failure must never break a valid subscription response.
-            Log::error('SubscriptionRiskControl inspection failed', ['error' => $e->getMessage()]);
+            Log::error('SubscriptionGateway inspection failed', ['error' => $e->getMessage()]);
             return $servers;
         }
 
@@ -65,7 +88,7 @@ class Plugin extends AbstractPlugin
 
         if ($decision['action'] === 'ua_blocked') {
             $this->intercept(response()
-                ->view('SubscriptionRiskControl::ua-blocked', [
+                ->view('SubscriptionGateway::ua-blocked', [
                     'app_name' => (string) admin_setting('app_name', 'XBoard'),
                 ], 403)
                 ->header('Cache-Control', 'no-store, private')
@@ -73,7 +96,7 @@ class Plugin extends AbstractPlugin
         }
 
         $this->intercept(response()
-            ->view('SubscriptionRiskControl::risk-reset', [
+            ->view('SubscriptionGateway::risk-reset', [
                 'app_name' => (string) admin_setting('app_name', 'XBoard'),
                 'is_high_risk' => $decision['action'] === 'token_uuid',
             ], 403)
@@ -122,7 +145,7 @@ class Plugin extends AbstractPlugin
                 ],
             ]);
         } catch (\Throwable $e) {
-            Log::error('SubscriptionRiskControl failed to queue reset email', [
+            Log::error('SubscriptionGateway failed to queue reset email', [
                 'email' => $email,
                 'action' => $decision['action'],
                 'error' => $e->getMessage(),
@@ -151,7 +174,7 @@ class Plugin extends AbstractPlugin
         try {
             $this->service()->runMaintenance($this->getConfig());
         } catch (\Throwable $e) {
-            Log::error('SubscriptionRiskControl maintenance failed', ['error' => $e->getMessage()]);
+            Log::error('SubscriptionGateway maintenance failed', ['error' => $e->getMessage()]);
         }
     }
 
@@ -160,7 +183,7 @@ class Plugin extends AbstractPlugin
         try {
             $this->service()->pruneRequestLogs($this->getConfig());
         } catch (\Throwable $e) {
-            Log::error('SubscriptionRiskControl pull-log retention failed', ['error' => $e->getMessage()]);
+            Log::error('SubscriptionGateway pull-log retention failed', ['error' => $e->getMessage()]);
         }
     }
 
@@ -177,7 +200,15 @@ class Plugin extends AbstractPlugin
         }
 
         $config = json_decode((string) $plugin->config, true) ?: [];
+        if (($config['_subscription_gateway_defaults_version'] ?? '') === '1.4.3') {
+            return;
+        }
         if (($config['_subscription_risk_defaults_version'] ?? '') === '1.4.3') {
+            $config['_subscription_gateway_defaults_version'] = '1.4.3';
+            unset($config['_subscription_risk_defaults_version']);
+            $plugin->config = json_encode($config, JSON_UNESCAPED_UNICODE);
+            $plugin->save();
+            $this->setConfig($config);
             return;
         }
 
@@ -194,7 +225,7 @@ class Plugin extends AbstractPlugin
             }
         }
 
-        $config['_subscription_risk_defaults_version'] = '1.4.3';
+        $config['_subscription_gateway_defaults_version'] = '1.4.3';
         $plugin->config = json_encode($config, JSON_UNESCAPED_UNICODE);
         $plugin->save();
         $this->setConfig($config);
@@ -233,15 +264,15 @@ class Plugin extends AbstractPlugin
         $config = json_decode((string) $plugin->config, true) ?: [];
         $saved = trim((string) ($config['allowed_user_agents'] ?? ''));
         if ($saved === '') {
-            $config['allowed_user_agents'] = SubscriptionRiskService::defaultAllowedUserAgents();
-        } elseif ($this->containsAllListEntries($saved, SubscriptionRiskService::legacyDefaultAllowedUserAgents())) {
+            $config['allowed_user_agents'] = SubscriptionGatewayService::defaultAllowedUserAgents();
+        } elseif ($this->containsAllListEntries($saved, SubscriptionGatewayService::legacyDefaultAllowedUserAgents())) {
             // Existing installations received the 39-item baseline before
             // 2.2.4. Append only the new shipped families, preserving every
             // custom entry and never restoring a baseline term the admin
             // deliberately removed.
             $expanded = implode("\n", array_values(array_unique(array_merge(
                 $this->splitListEntries($saved),
-                $this->splitListEntries(SubscriptionRiskService::defaultAllowedUserAgents())
+                $this->splitListEntries(SubscriptionGatewayService::defaultAllowedUserAgents())
             ))));
             if ($expanded === $saved) {
                 return;
@@ -280,8 +311,8 @@ class Plugin extends AbstractPlugin
 
         $config = json_decode((string) $plugin->config, true) ?: [];
         $saved = trim((string) ($config['trusted_proxy_ips'] ?? ''));
-        $expected = implode("\n", SubscriptionRiskService::legacyDefaultTrustedProxyIps());
-        $defaults = implode("\n", SubscriptionRiskService::defaultTrustedProxyIps());
+        $expected = implode("\n", SubscriptionGatewayService::legacyDefaultTrustedProxyIps());
+        $defaults = implode("\n", SubscriptionGatewayService::defaultTrustedProxyIps());
         if ($saved === '') {
             $config['trusted_proxy_ips'] = $defaults;
         } elseif ($this->containsAllListEntries($saved, $expected)) {
@@ -384,9 +415,9 @@ class Plugin extends AbstractPlugin
         $this->setConfig($config);
     }
 
-    private function service(): SubscriptionRiskService
+    private function service(): SubscriptionGatewayService
     {
-        return app(SubscriptionRiskService::class);
+        return app(SubscriptionGatewayService::class);
     }
 
     /**
@@ -396,7 +427,7 @@ class Plugin extends AbstractPlugin
      */
     private function registerInvalidTokenInterceptor(): void
     {
-        $key = 'subscription-risk-control.invalid-token-route-listener';
+        $key = 'subscription-gateway.invalid-token-route-listener';
         if (app()->bound($key)) {
             return;
         }
@@ -407,7 +438,7 @@ class Plugin extends AbstractPlugin
             }
             $token = trim((string) ($event->request->route('token') ?: $event->request->input('token', '')));
             if ($token === '') {
-                return;
+                $this->interceptSubscriptionUnavailable();
             }
 
             try {
@@ -417,17 +448,31 @@ class Plugin extends AbstractPlugin
             } catch (\Throwable $e) {
                 // Preserve Xboard's original auth response if this lightweight
                 // lookup is unavailable for any reason.
-                Log::warning('SubscriptionRiskControl invalid token lookup failed', ['error' => $e->getMessage()]);
+                Log::warning('SubscriptionGateway invalid token lookup failed', ['error' => $e->getMessage()]);
                 return;
             }
 
             $this->intercept(response()
-                ->view('SubscriptionRiskControl::reset-expired', [
+                ->view('SubscriptionGateway::reset-expired', [
                     'app_name' => (string) admin_setting('app_name', 'XBoard'),
                 ], 403)
                 ->header('Cache-Control', 'no-store, private')
             );
         });
+    }
+
+    /**
+     * Handles subscription-route 403 responses which are not already covered
+     * by the dedicated UA-block, risk-reset or invalid-token explanation.
+     */
+    private function interceptSubscriptionUnavailable(): never
+    {
+        $this->intercept(response()
+            ->view('SubscriptionGateway::subscription-unavailable', [
+                'app_name' => (string) admin_setting('app_name', 'XBoard'),
+            ], 403)
+            ->header('Cache-Control', 'no-store, private')
+        );
     }
 
     /**
@@ -437,7 +482,7 @@ class Plugin extends AbstractPlugin
      */
     private function registerAdminMenuInjector(): void
     {
-        $key = 'subscription-risk-control.admin-menu-listener';
+        $key = 'subscription-gateway.admin-menu-listener';
         if (app()->bound($key)) {
             return;
         }
@@ -463,10 +508,15 @@ class Plugin extends AbstractPlugin
             return;
         }
         $content = (string) $response->getContent();
-        if ($content === '' || str_contains($content, 'subscription-risk-control-admin-menu')) {
+        if ($content === '' || str_contains($content, 'subscription-gateway-admin-menu')) {
             return;
         }
-        $script = '<script id="subscription-risk-control-admin-menu" src="/plugins/subscription_risk_control/admin-menu.js?v=' . self::ASSET_VERSION . '" defer></script>';
+        $content = preg_replace(
+            '#\s*<script\s+id="subscription-risk-control-admin-menu"\s+src="[^"]+"\s+defer></script>#',
+            '',
+            $content
+        ) ?? $content;
+        $script = '<script id="subscription-gateway-admin-menu" src="/plugins/subscription_gateway/admin-menu.js?v=' . self::ASSET_VERSION . '" defer></script>';
         $position = strripos($content, '</body>');
         $response->setContent($position === false
             ? $content . $script
@@ -482,7 +532,7 @@ class Plugin extends AbstractPlugin
     {
         $source = $this->getBasePath() . '/resources/assets';
         $destination = public_path('plugins/' . $this->getPluginCode());
-        $marker = $destination . '/.subscription-risk-control-assets-version';
+        $marker = $destination . '/.subscription-gateway-assets-version';
         if (!File::isDirectory($source) || (File::exists($marker) && trim((string) File::get($marker)) === self::ASSET_VERSION)) {
             return;
         }

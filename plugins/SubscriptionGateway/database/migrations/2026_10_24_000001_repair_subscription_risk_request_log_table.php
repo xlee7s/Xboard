@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
-        $table = 'v2_subscription_risk_requests';
+        $table = 'v2_subscription_gateway_requests';
 
         if (!Schema::hasTable($table)) {
             Schema::create($table, function (Blueprint $blueprint) {

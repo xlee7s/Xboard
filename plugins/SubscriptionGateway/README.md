@@ -1,4 +1,4 @@
-# 订阅封控插件
+# 订阅网关插件
 
 ## 功能
 
@@ -29,6 +29,8 @@ IP 与 User-Agent 阈值设为 `0` 时，关闭该单项规则，不会报错，
 在“允许拉取的 User-Agent”中每行填写一个**不区分大小写的包含匹配关键词**；中文/英文逗号或分号也可分隔。例如填写 `clash` 会允许 `clash.meta`、`Clash Verge` 等包含该词的 UA。默认列表覆盖 v2rayN / v2rayNG、Clash / Mihomo、sing-box、Shadowrocket、Surge、Stash、Loon、Quantumult、PassWall、SagerNet、NekoBox、Hiddify、Surfboard、Happ、INCY、Mieru、Throne 等常见客户端与内核标识。
 
 未过白 User-Agent（含空 UA）的请求会立即返回 `403`，不会参与拉取次数、IP 数和 UA 数的风控计算；后台“订阅拉取记录”会保存其邮箱、IP、原始 UA，并显示“已拦截”和原因。白名单只跳过异常阈值与凭据重置，**不绕过允许 UA 校验**。
+
+订阅地址缺少 Token，或用户套餐失效、流量用尽、账号不可用导致订阅无法返回时，也会统一显示“无法获取订阅”的说明页（HTTP `403`），提示用户确认套餐与订阅链接是否仍然有效。UA 拦截、风控重置和旧 Token 失效仍分别显示各自的专用说明页。
 
 订阅地址中携带 Token、但该 Token 已不存在时，无论原因是风控重置、手动重置、链接输错或历史链接失效，都会统一返回“订阅连接已失效”的说明页（HTTP `403`）。插件不保存旧 Token、Token 摘要或旧链接历史。
 
@@ -64,7 +66,7 @@ IP 与 User-Agent 阈值设为 `0` 时，关闭该单项规则，不会报错，
 - 邮件通知：管理员成功封禁或解封用户后，可分别发送封禁/解封通知邮件。两类邮件各自支持开关、标题、正文和模板名配置，默认模板为 `cronnotify`。
 - 拉取记录：白名单用户同样会被记录，但不会触发风控。可设置拉取记录保留天数，`0` 表示永久保留；超过期限的记录每天凌晨自动清理。
 - 操作审计：手动解除观察、封禁、解封会在风控事件中记录执行管理员的 ID、邮箱和来源 IP。
-- 管理员接口手动解除：`POST /api/v2/{后台安全路径}/subscription-risk-control/release`，JSON 为 `{"user_id": 123}`。
+- 管理员接口手动解除：`POST /api/v2/{后台安全路径}/subscription-gateway/release`，JSON 为 `{"user_id": 123}`。
 
 自动解除会在数据库行锁内再次核验最近异常时间，因此不会误解除刚刚再次命中的用户。
 
@@ -74,28 +76,28 @@ IP 与 User-Agent 阈值设为 `0` 时，关闭该单项规则，不会报错，
 
 ## 后台管理页
 
-启用插件后，后台侧栏会出现“订阅封控”入口。该页面可查看当前观察名单、当前封禁名单、今日拉取总次数、今日普通/高危异常统计、今日用户拉取次数排行、每次拉取的邮箱/IP/UA 明细、最近风控事件，并可点击“解除观察”“封禁用户”或“解封用户”处理指定用户。
+启用插件后，后台侧栏会出现“订阅网关”入口。该页面可查看当前观察名单、当前封禁名单、今日拉取总次数、今日普通/高危异常统计、今日用户拉取次数排行、每次拉取的邮箱/IP/UA 明细、最近风控事件，并可点击“解除观察”“封禁用户”或“解封用户”处理指定用户。
 
-页面地址为：`/{后台安全路径}/subscription-risk-control`。页面本身使用当前后台登录态请求数据；未登录管理员后台时无法读取任何风控数据。
+页面地址为：`/{后台安全路径}/subscription-gateway`。页面本身使用当前后台登录态请求数据；未登录管理员后台时无法读取任何网关数据。
 
 ## 管理员查询接口
 
 接口均需要管理员 Sanctum 登录态：
 
-- `GET /api/v2/{后台安全路径}/subscription-risk-control/summary`：当前观察数和近期统计。
-- `GET /api/v2/{后台安全路径}/subscription-risk-control/watchlist?page=1&per_page=10&keyword=...`：当前观察名单；`keyword` 按邮箱模糊查询。
-- `GET /api/v2/{后台安全路径}/subscription-risk-control/banlist?page=1&per_page=10&keyword=...`：当前封禁名单，含命中原因与次数；`keyword` 按邮箱模糊查询。
-- `GET /api/v2/{后台安全路径}/subscription-risk-control/pulls?page=1&per_page=10&period=day|7d&keyword=...`：按今日或近 7 天统计用户拉取次数并降序排列；`keyword` 按邮箱模糊查询。
-- `GET /api/v2/{后台安全路径}/subscription-risk-control/pull-logs?page=1&per_page=10&keyword=...`：每一次订阅拉取明细，包含邮箱、IP、UA、允许/拦截结果和拦截原因；可传 `user_id` 筛选，`keyword` 仅按邮箱模糊查询。
-- `GET /api/v2/{后台安全路径}/subscription-risk-control/events?page=1&per_page=10&keyword=...`：风控事件记录；`user_id` 可省略，`keyword` 按邮箱模糊查询。
-- `POST /api/v2/{后台安全路径}/subscription-risk-control/release`：手动解除。
-- `POST /api/v2/{后台安全路径}/subscription-risk-control/ban`：封禁观察名单中的用户，并移出观察名单。
-- `POST /api/v2/{后台安全路径}/subscription-risk-control/unban`：解封封禁名单中的用户，移出封禁名单并重新加入观察名单。
+- `GET /api/v2/{后台安全路径}/subscription-gateway/summary`：当前观察数和近期统计。
+- `GET /api/v2/{后台安全路径}/subscription-gateway/watchlist?page=1&per_page=10&keyword=...`：当前观察名单；`keyword` 按邮箱模糊查询。
+- `GET /api/v2/{后台安全路径}/subscription-gateway/banlist?page=1&per_page=10&keyword=...`：当前封禁名单，含命中原因与次数；`keyword` 按邮箱模糊查询。
+- `GET /api/v2/{后台安全路径}/subscription-gateway/pulls?page=1&per_page=10&period=day|7d&keyword=...`：按今日或近 7 天统计用户拉取次数并降序排列；`keyword` 按邮箱模糊查询。
+- `GET /api/v2/{后台安全路径}/subscription-gateway/pull-logs?page=1&per_page=10&keyword=...`：每一次订阅拉取明细，包含邮箱、IP、UA、允许/拦截结果和拦截原因；可传 `user_id` 筛选，`keyword` 仅按邮箱模糊查询。
+- `GET /api/v2/{后台安全路径}/subscription-gateway/events?page=1&per_page=10&keyword=...`：网关事件记录；`user_id` 可省略，`keyword` 按邮箱模糊查询。
+- `POST /api/v2/{后台安全路径}/subscription-gateway/release`：手动解除。
+- `POST /api/v2/{后台安全路径}/subscription-gateway/ban`：封禁观察名单中的用户，并移出观察名单。
+- `POST /api/v2/{后台安全路径}/subscription-gateway/unban`：解封封禁名单中的用户，移出封禁名单并重新加入观察名单。
 
 ## 安装、升级与运行
 
 1. 从插件管理页上传 ZIP、安装、启用。
-2. 在配置页打开“启用订阅风控”，确认阈值和白名单。
+2. 在配置页打开“启用订阅网关”，确认阈值和白名单。
    如需通知用户，保持“发送风控重置邮件”开启，分别设置普通/高危的邮件标题、内容和模板名；默认邮件模板为 `cronnotify`。同时确认站点的全局邮件和队列服务可用。
 3. 保持 Xboard 的计划任务每分钟运行一次，例如：
 
@@ -107,9 +109,19 @@ IP 与 User-Agent 阈值设为 `0` 时，关闭该单项规则，不会报错，
 
 升级插件后，请重新进入插件管理页完成升级，以执行新增迁移并发布前端资源。若站点使用 PHP-FPM、Octane、Swoole 或 RoadRunner 等常驻进程，还需要按当前部署方式重载对应进程；否则旧工作进程可能继续返回旧接口或旧订阅错误页。
 
+### 从订阅封控升级到订阅网关
+
+不要卸载旧插件或重新安装一个空插件。直接部署 `3.0.0` 后访问一次站点或执行任意 Xboard 命令，系统会自动完成以下迁移：
+
+1. 将插件登记代码从 `subscription_risk_control` 改为 `subscription_gateway`，保留启用状态和全部配置；
+2. 将 4 张 `v2_subscription_risk_*` 数据表原地更名为 `v2_subscription_gateway_*`，保留所有拉取记录、事件、观察名单和封禁名单；
+3. 清除旧插件配置缓存，并在插件管理页显示为“订阅网关”。
+
+随后在插件管理页点击一次“升级”，让 Xboard 记录 `3.0.0` 版本并发布新的后台资源。使用常驻 PHP 进程时，完成升级后必须重载对应进程。
+
 ### 升级后快速核对
 
-1. 打开“订阅封控”页面，确认拉取记录的“结果”列能分别显示“已允许”或“已拦截”。
+1. 打开“订阅网关”页面，确认拉取记录的“结果”列能分别显示“已允许”或“已拦截”。
 2. 用任意不存在的 Token 访问普通订阅地址或旧版 `/api/v1/client/subscribe?token=...` 地址，确认均显示“订阅连接已失效”页面并返回 `403`。
 3. 如网站经 Cloudflare IPv6 回源，确认“可信 CDN / 反代 IP / CIDR”中保留默认的 Cloudflare IPv6 网段；其他 CDN 需自行加入其官方回源网段。
 
@@ -119,12 +131,18 @@ IP 与 User-Agent 阈值设为 `0` 时，关闭该单项规则，不会报错，
 
 | 数据表 | 用途 |
 | --- | --- |
-| `v2_subscription_risk_requests` | 每一次允许或拦截的订阅拉取：用户、时间、IP、UA、允许状态与拦截原因；允许记录用于窗口规则和拉取统计。 |
-| `v2_subscription_risk_events` | 风控命中、Token/UUID 重置、自动/手动解除、封禁及解封历史，以及管理员操作审计。 |
-| `v2_subscription_risk_watchlist` | 当前正在观察的用户、最近命中原因、处理方式及累计命中次数。 |
-| `v2_subscription_risk_banlist` | 由本插件封禁的用户、封禁时的命中原因、次数和时间。 |
+| `v2_subscription_gateway_requests` | 每一次允许或拦截的订阅拉取：用户、时间、IP、UA、允许状态与拦截原因；允许记录用于窗口规则和拉取统计。 |
+| `v2_subscription_gateway_events` | 网关命中、Token/UUID 重置、自动/手动解除、封禁及解封历史，以及管理员操作审计。 |
+| `v2_subscription_gateway_watchlist` | 当前正在观察的用户、最近命中原因、处理方式及累计命中次数。 |
+| `v2_subscription_gateway_banlist` | 由本插件封禁的用户、封禁时的命中原因、次数和时间。 |
 
 拉取记录按“拉取记录保留天数”定期清理；其余三张业务表用于审计和当前状态，不会被该清理任务删除。卸载插件会按迁移回滚规则删除插件表；生产环境如需保留审计资料，请先自行备份以上 4 张表。
+
+## 3.0.0 名称迁移
+
+- 插件技术代码、目录、命名空间、后台页面、接口和前端资源路径统一改为 `subscription_gateway` / `subscription-gateway`。
+- 旧安装会自动迁移插件配置、启用状态和 4 张历史数据表，不会删除拉取记录、风控事件、观察名单或封禁名单。
+- 旧版后台页面和接口路径不再继续提供；请通过新的“订阅网关”入口访问。
 
 ## 2.2.10 审查与文档完善
 
@@ -135,4 +153,4 @@ IP 与 User-Agent 阈值设为 `0` 时，关闭该单项规则，不会报错，
 
 ## 删除保护
 
-订阅封控已加入 Xboard 的受保护插件列表，后台不能执行“删除插件”。这用于避免误删风控规则和历史数据。仍可在插件配置中关闭“启用订阅风控”；关闭后不会再拦截新的订阅拉取，但拉取记录的定期清理仍会按保留天数执行。
+订阅网关已加入 Xboard 的受保护插件列表，后台不能执行“删除插件”。这用于避免误删风控规则和历史数据。仍可在插件配置中关闭“启用订阅网关”；关闭后不会再拦截新的订阅拉取，但拉取记录的定期清理仍会按保留天数执行。

@@ -9,11 +9,16 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class PluginManager
 {
+    private const RENAMED_PLUGIN_CODES = [
+        'subscription_risk_control' => 'subscription_gateway',
+    ];
     protected string $pluginPath;
     protected array $loadedPlugins = [];
     protected bool $pluginsInitialized = false;
@@ -22,6 +27,44 @@ class PluginManager
     public function __construct()
     {
         $this->pluginPath = base_path('plugins');
+        $this->migrateRenamedPluginCodes();
+    }
+
+    /**
+     * Preserve installed-plugin state when a plugin's technical code changes.
+     * The target directory check prevents a partial deployment from modifying
+     * a working legacy installation before its replacement is present.
+     */
+    private function migrateRenamedPluginCodes(): void
+    {
+        if (!Schema::hasTable('v2_plugins')) {
+            return;
+        }
+
+        foreach (self::RENAMED_PLUGIN_CODES as $legacyCode => $currentCode) {
+            if (!File::isDirectory($this->getPluginPath($currentCode))) {
+                continue;
+            }
+
+            $legacyPlugin = Plugin::query()->where('code', $legacyCode)->first();
+            if (!$legacyPlugin) {
+                continue;
+            }
+
+            if (Plugin::query()->where('code', $currentCode)->exists()) {
+                Log::warning("Plugin rename skipped because both codes exist: {$legacyCode}, {$currentCode}");
+                continue;
+            }
+
+            $legacyPlugin->update([
+                'code' => $currentCode,
+                'name' => '订阅网关',
+                'updated_at' => now(),
+            ]);
+            Cache::forget("plugin_config_{$legacyCode}");
+            Cache::forget("plugin_config_{$currentCode}");
+            Log::info("Plugin code migrated: {$legacyCode} -> {$currentCode}");
+        }
     }
 
     /**
@@ -669,9 +712,9 @@ class PluginManager
      */
     public static function installDefaultPlugins(): void
     {
+        $pluginManager = app(self::class);
         foreach (Plugin::PROTECTED_PLUGINS as $pluginCode) {
             if (!Plugin::where('code', $pluginCode)->exists()) {
-                $pluginManager = app(self::class);
                 $pluginManager->install($pluginCode);
                 $pluginManager->enable($pluginCode);
                 Log::info("Installed and enabled default plugin: {$pluginCode}");

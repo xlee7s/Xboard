@@ -1,6 +1,6 @@
 <?php
 
-namespace Plugin\SubscriptionRiskControl\Controllers;
+namespace Plugin\SubscriptionGateway\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\SendEmailJob;
@@ -10,14 +10,14 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Plugin\SubscriptionRiskControl\Services\SubscriptionRiskService;
+use Plugin\SubscriptionGateway\Services\SubscriptionGatewayService;
 
-class SubscriptionRiskController extends Controller
+class SubscriptionGatewayController extends Controller
 {
-    private const WATCHLIST_TABLE = 'v2_subscription_risk_watchlist';
-    private const BANLIST_TABLE = 'v2_subscription_risk_banlist';
-    private const EVENT_TABLE = 'v2_subscription_risk_events';
-    private const REQUEST_TABLE = 'v2_subscription_risk_requests';
+    private const WATCHLIST_TABLE = 'v2_subscription_gateway_watchlist';
+    private const BANLIST_TABLE = 'v2_subscription_gateway_banlist';
+    private const EVENT_TABLE = 'v2_subscription_gateway_events';
+    private const REQUEST_TABLE = 'v2_subscription_gateway_requests';
 
     public function summary(): JsonResponse
     {
@@ -50,7 +50,7 @@ class SubscriptionRiskController extends Controller
     private function watchDays(): int
     {
         $config = json_decode((string) PluginModel::query()
-            ->where('code', 'subscription_risk_control')
+            ->where('code', 'subscription_gateway')
             ->value('config'), true) ?: [];
 
         return min(max((int) ($config['watch_days'] ?? 7), 1), 365);
@@ -240,7 +240,7 @@ class SubscriptionRiskController extends Controller
         ]]);
     }
 
-    public function release(Request $request, SubscriptionRiskService $service): JsonResponse
+    public function release(Request $request, SubscriptionGatewayService $service): JsonResponse
     {
         $payload = $request->validate(['user_id' => 'required|integer|min:1']);
         $count = $service->releaseUsers([(int) $payload['user_id']], 'manual_api', null, $this->actor($request));
@@ -251,7 +251,7 @@ class SubscriptionRiskController extends Controller
         ]]);
     }
 
-    public function ban(Request $request, SubscriptionRiskService $service): JsonResponse
+    public function ban(Request $request, SubscriptionGatewayService $service): JsonResponse
     {
         $payload = $request->validate(['user_id' => 'required|integer|min:1']);
         $banned = $service->banWatchedUser((int) $payload['user_id'], $this->actor($request));
@@ -265,7 +265,7 @@ class SubscriptionRiskController extends Controller
         ]]);
     }
 
-    public function unban(Request $request, SubscriptionRiskService $service): JsonResponse
+    public function unban(Request $request, SubscriptionGatewayService $service): JsonResponse
     {
         $payload = $request->validate(['user_id' => 'required|integer|min:1']);
         $unbanned = $service->unbanUser((int) $payload['user_id'], $this->actor($request));
@@ -313,7 +313,7 @@ class SubscriptionRiskController extends Controller
         }
 
         $config = json_decode((string) PluginModel::query()
-            ->where('code', 'subscription_risk_control')
+            ->where('code', 'subscription_gateway')
             ->value('config'), true) ?: [];
         $defaults = $action === 'ban'
             ? [
@@ -362,7 +362,7 @@ class SubscriptionRiskController extends Controller
                 ],
             ]);
         } catch (\Throwable $e) {
-            Log::error('SubscriptionRiskControl failed to queue account action email', [
+            Log::error('SubscriptionGateway failed to queue account action email', [
                 'user_id' => $userId,
                 'action' => $action,
                 'error' => $e->getMessage(),

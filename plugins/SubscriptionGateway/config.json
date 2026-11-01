@@ -1,8 +1,8 @@
 {
-  "name": "订阅封控",
-  "code": "subscription_risk_control",
-  "version": "2.2.10",
-  "description": "检测订阅拉取异常，按风险等级重置订阅 Token 或 Token 与 UUID，并持续观察风险账户。",
+  "name": "订阅网关",
+  "code": "subscription_gateway",
+  "version": "3.0.0",
+  "description": "统一管理订阅访问、异常检测、观察名单与封禁处置，按风险等级保护订阅链接。",
   "author": "xlee7s",
   "require": {
     "xboard": ">=1.0.0"
@@ -11,8 +11,8 @@
     "status": {
       "type": "boolean",
       "default": false,
-      "label": "启用订阅风控",
-      "description": "开启后仅检查可正常返回的订阅拉取请求。命中普通异常重置 Token；命中高危异常同时重置 Token 和节点认证 UUID。"
+      "label": "启用订阅网关",
+      "description": "开启后由订阅网关检查可正常返回的订阅拉取请求。命中普通异常重置 Token；命中高危异常同时重置 Token 和节点认证 UUID。"
     },
     "normal_window_minutes": {
       "type": "number",

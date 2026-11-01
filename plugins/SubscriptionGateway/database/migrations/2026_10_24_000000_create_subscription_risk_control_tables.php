@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
-        if (!Schema::hasTable('v2_subscription_risk_requests')) {
-            Schema::create('v2_subscription_risk_requests', function (Blueprint $table) {
+        if (!Schema::hasTable('v2_subscription_gateway_requests')) {
+            Schema::create('v2_subscription_gateway_requests', function (Blueprint $table) {
                 $table->bigIncrements('id');
                 $table->unsignedInteger('user_id')->index();
                 $table->string('ip', 45)->nullable();
@@ -22,8 +22,8 @@ return new class extends Migration {
             });
         }
 
-        if (!Schema::hasTable('v2_subscription_risk_events')) {
-            Schema::create('v2_subscription_risk_events', function (Blueprint $table) {
+        if (!Schema::hasTable('v2_subscription_gateway_events')) {
+            Schema::create('v2_subscription_gateway_events', function (Blueprint $table) {
                 $table->bigIncrements('id');
                 $table->unsignedInteger('user_id')->index();
                 $table->string('action', 32);
@@ -43,8 +43,8 @@ return new class extends Migration {
             });
         }
 
-        if (!Schema::hasTable('v2_subscription_risk_watchlist')) {
-            Schema::create('v2_subscription_risk_watchlist', function (Blueprint $table) {
+        if (!Schema::hasTable('v2_subscription_gateway_watchlist')) {
+            Schema::create('v2_subscription_gateway_watchlist', function (Blueprint $table) {
                 $table->unsignedInteger('user_id')->primary();
                 $table->unsignedInteger('first_flagged_at')->index();
                 $table->unsignedInteger('last_abnormal_at')->index();
@@ -56,8 +56,8 @@ return new class extends Migration {
             });
         }
 
-        if (!Schema::hasTable('v2_subscription_risk_banlist')) {
-            Schema::create('v2_subscription_risk_banlist', function (Blueprint $table) {
+        if (!Schema::hasTable('v2_subscription_gateway_banlist')) {
+            Schema::create('v2_subscription_gateway_banlist', function (Blueprint $table) {
                 $table->unsignedInteger('user_id')->primary();
                 $table->text('reasons')->nullable();
                 $table->unsignedInteger('hit_count')->default(0);
@@ -70,9 +70,9 @@ return new class extends Migration {
 
     public function down(): void
     {
-        Schema::dropIfExists('v2_subscription_risk_banlist');
-        Schema::dropIfExists('v2_subscription_risk_watchlist');
-        Schema::dropIfExists('v2_subscription_risk_events');
-        Schema::dropIfExists('v2_subscription_risk_requests');
+        Schema::dropIfExists('v2_subscription_gateway_banlist');
+        Schema::dropIfExists('v2_subscription_gateway_watchlist');
+        Schema::dropIfExists('v2_subscription_gateway_events');
+        Schema::dropIfExists('v2_subscription_gateway_requests');
     }
 };

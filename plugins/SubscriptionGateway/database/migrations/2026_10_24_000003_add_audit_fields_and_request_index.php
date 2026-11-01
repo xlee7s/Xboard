@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
-        $events = 'v2_subscription_risk_events';
+        $events = 'v2_subscription_gateway_events';
         if (Schema::hasTable($events)) {
             Schema::table($events, function (Blueprint $table) use ($events) {
                 if (!Schema::hasColumn($events, 'actor_admin_id')) {
@@ -22,7 +22,7 @@ return new class extends Migration {
             });
         }
 
-        $requests = 'v2_subscription_risk_requests';
+        $requests = 'v2_subscription_gateway_requests';
         if (Schema::hasTable($requests)) {
             Schema::table($requests, function (Blueprint $table) {
                 $table->index(['requested_at', 'user_id'], 'src_requests_requested_user_index');
@@ -32,14 +32,14 @@ return new class extends Migration {
 
     public function down(): void
     {
-        $requests = 'v2_subscription_risk_requests';
+        $requests = 'v2_subscription_gateway_requests';
         if (Schema::hasTable($requests)) {
             Schema::table($requests, function (Blueprint $table) {
                 $table->dropIndex('src_requests_requested_user_index');
             });
         }
 
-        $events = 'v2_subscription_risk_events';
+        $events = 'v2_subscription_gateway_events';
         if (Schema::hasTable($events)) {
             Schema::table($events, function (Blueprint $table) use ($events) {
                 if (Schema::hasColumn($events, 'actor_admin_id')) {
