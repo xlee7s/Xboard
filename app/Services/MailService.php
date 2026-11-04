@@ -13,6 +13,9 @@ use Illuminate\Support\Facades\Mail;
 
 class MailService
 {
+    /** Expiry reminders begin three days before a periodic subscription ends. */
+    private const EXPIRE_REMINDER_WINDOW_SECONDS = 3 * 86400;
+
     // Render {{key}} / {{key|default}} placeholders.
     private static function renderPlaceholders(string $template, array $vars): string
     {
@@ -67,7 +70,7 @@ class MailService
             'skipped' => 0,
         ];
 
-        User::select('id', 'email', 'expired_at', 'transfer_enable', 'u', 'd', 'remind_expire', 'remind_traffic')
+        User::select('id', 'email', 'plan_id', 'expired_at', 'transfer_enable', 'u', 'd', 'remind_expire', 'remind_traffic')
             ->where(function ($query) {
                 $query->where('remind_expire', true)
                     ->orWhere('remind_traffic', true);
@@ -140,7 +143,7 @@ class MailService
         }
         $expiredAt = $user->expired_at;
         $now = time();
-        if (($expiredAt - 86400) < $now && $expiredAt > $now) {
+        if (($expiredAt - self::EXPIRE_REMINDER_WINDOW_SECONDS) < $now && $expiredAt > $now) {
             return true;
         }
         return false;
@@ -151,6 +154,10 @@ class MailService
      */
     private function shouldSendTrafficRemind(User $user): bool
     {
+        if (!$this->hasActiveSubscriptionForTrafficReminder($user)) {
+            return false;
+        }
+
         if ($user->transfer_enable <= 0) {
             return false;
         }
@@ -165,6 +172,8 @@ class MailService
     public function remindTraffic(User $user)
     {
         if (!$user->remind_traffic)
+            return;
+        if (!$this->hasActiveSubscriptionForTrafficReminder($user))
             return;
         if (!$this->remindTrafficIsWarnValue($user->u, $user->d, $user->transfer_enable))
             return;
@@ -219,6 +228,20 @@ class MailService
         if ($percentage >= 100)
             return false;
         return true;
+    }
+
+    /**
+     * Traffic warnings are meaningful only while the user can still use the
+     * subscription. A null expiry is an unlimited plan; an expired timestamp
+     * or a user without any plan must not receive a traffic warning.
+     */
+    private function hasActiveSubscriptionForTrafficReminder(User $user): bool
+    {
+        if (!$user->plan_id) {
+            return false;
+        }
+
+        return $user->expired_at === null || (int) $user->expired_at > time();
     }
 
     /**

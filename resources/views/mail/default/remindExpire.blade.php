@@ -55,7 +55,7 @@
                                 line-height:28px;
                                 text-align:center;
                             ">
-                                您的服务将在 <b style="color:#3B4F8C;">24小时内</b> 到期，请尽快续费以免影响使用
+                                您的服务将在 <b style="color:#3B4F8C;">三天内</b> 到期，请尽快续费以免影响使用
                                 <br>
                                 如已续费可忽略此邮件
                             </div>
