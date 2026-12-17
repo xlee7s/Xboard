@@ -85,13 +85,26 @@ class ClientController extends Controller
 		// ==============================
 		$userService = new UserService();
 
-		if (!$userService->isAvailable($user)) {
+		// Legacy unlimited plans may store zero as the expiry timestamp.
+		$unlimitedWithQuota = !$user->banned && $user->plan_id
+			&& $user->expired_at !== null && (int) $user->expired_at === 0
+			&& (int) $user->transfer_enable > (int) $user->u + (int) $user->d;
+		if (!$userService->isAvailable($user) && !$unlimitedWithQuota) {
+			$reason = $this->subscriptionNoticeReason($user);
+			if ($reason !== null) {
+				return $this->subscriptionNotice($request, $user, $reason);
+			}
 			HookManager::call('client.subscribe.unavailable');
 			return response('', 403, ['Content-Type' => 'text/plain']);
 		}
 
+		// The legacy availability check does not check the remaining quota.
+		if (($reason = $this->subscriptionNoticeReason($user)) !== null) {
+			return $this->subscriptionNotice($request, $user, $reason);
+		}
+
 		// 当天订阅拉取次数：仅记录可用用户的有效订阅请求。
-		// add 与 increment 可避免「先 has 再 put」在并发请求下覆盖计数的问题。
+		// add 与 increment 可避免并发请求覆盖计数。
 		$pullKey = 'subscribe_pull_count_' . now()->format('Ymd') . '_' . $user->id;
 		Cache::add($pullKey, 0, now()->endOfDay());
 		Cache::increment($pullKey);
@@ -101,6 +114,61 @@ class ClientController extends Controller
 		// ==============================
 		return $this->doSubscribe($request, $user);
 	}
+
+    private function subscriptionNoticeReason($user): ?string
+    {
+        if ($user->banned) {
+            return null;
+        }
+        if (!$user->plan_id) {
+            return '未购买套餐';
+        }
+        $expiry = (int) $user->expired_at;
+        if ($expiry !== 0 && $expiry <= time()) {
+            return '套餐已到期';
+        }
+        if ((int) $user->transfer_enable <= (int) $user->u + (int) $user->d) {
+            return $expiry === 0 ? '不限时流量已用完' : '周期内流量已用完';
+        }
+        return null;
+    }
+
+    private function subscriptionNotice(Request $request, $user, string $reason)
+    {
+        $hasPlan = (bool) $user->plan_id;
+        $total = $hasPlan ? max(0, (int) $user->transfer_enable) : 0;
+        $remaining = $hasPlan ? max(0, $total - (int) $user->u - (int) $user->d) : 0;
+        $expiry = $hasPlan ? (int) $user->expired_at : 0;
+        $handling = match ($reason) {
+            '套餐已到期' => '请在官网续费',
+            '周期内流量已用完' => '请在官网购买重置',
+            '不限时流量已用完' => '请在官网重新购买',
+            default => '请在官网购买套餐',
+        };
+        $appUrl = Setting::where('name', 'app_url')->value('value');
+        $lines = [
+            '剩余流量：' . Helper::trafficConvert($remaining),
+            '套餐到期：' . ($expiry ? date('Y-m-d', $expiry) : __('长期有效')),
+            ...($appUrl ? ["官网 {$appUrl}"] : []),
+            $user->email, $reason, $handling,
+        ];
+        $clientInfo = $this->getClientInfo($request);
+        $isShadowsocks = $clientInfo['name'] === 'shadowsocks';
+        $template = [
+            'type' => $isShadowsocks ? Server::TYPE_SHADOWSOCKS : Server::TYPE_VMESS,
+            'id' => 0, 'host' => '127.0.0.1', 'port' => 1,
+            'password' => '00000000-0000-0000-0000-000000000000',
+            'protocol_settings' => $isShadowsocks ? ['cipher' => 'aes-128-gcm']
+                : ['network' => 'tcp', 'tls' => false, 'tls_settings' => []],
+        ];
+        $servers = array_map(fn ($line) => array_merge($template, ['name' => $line]), $lines);
+        $protocol = app('protocols.manager')->matchProtocolClassName($clientInfo['flag']) ?? General::class;
+        return app()->make($protocol, [
+            'user' => $user, 'servers' => $servers,
+            'clientName' => $clientInfo['name'] ?? null,
+            'clientVersion' => $clientInfo['version'] ?? null,
+        ])->handle();
+    }
 
     public function doSubscribe(Request $request, $user, $servers = null)
     {
@@ -273,10 +341,10 @@ class ClientController extends Controller
             'name' => "有问题重新导入或看官网",
         ]));
         array_unshift($servers, array_merge($servers[0], [
-            'name' => "官网 {$appUrl}",
-        ]));
-        array_unshift($servers, array_merge($servers[0], [
             'name' => "{$email}",
+        ]));
+		array_unshift($servers, array_merge($servers[0], [
+            'name' => "官网 {$appUrl}",
         ]));
 		
 		

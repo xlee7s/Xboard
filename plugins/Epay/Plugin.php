@@ -79,10 +79,20 @@ class Plugin extends AbstractPlugin implements PaymentInterface
 
     public function notify($params): array|bool
     {
+        $key = $this->getConfig('key');
+        $merchantId = $this->getConfig('pid');
+        if (!is_string($key) || trim($key) === '' || !is_scalar($merchantId) || trim((string) $merchantId) === '') {
+            return false;
+        }
+        foreach ($params as $value) {
+            if (!is_scalar($value)) {
+                return false;
+            }
+        }
         $sign = $params['sign'] ?? null;
         unset($params['sign'], $params['sign_type']);
         ksort($params);
-        $str = stripslashes(urldecode(http_build_query($params))) . $this->getConfig('key');
+        $str = stripslashes(urldecode(http_build_query($params))) . $key;
 
         if (!is_string($sign) || !hash_equals(md5($str), $sign)) {
             return false;

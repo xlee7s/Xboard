@@ -41,6 +41,9 @@ class PaymentService
 
         $this->config = [];
         if (isset($payment)) {
+            if (($method === 'EPay' || $payment['payment'] === 'EPay') && $method !== $payment['payment']) {
+                throw new ApiException('payment method mismatch');
+            }
             $this->config = is_string($payment['config']) ? json_decode($payment['config'], true) : $payment['config'];
             $this->config['enable'] = $payment['enable'];
             $this->config['id'] = $payment['id'];

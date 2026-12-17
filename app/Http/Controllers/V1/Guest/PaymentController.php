@@ -4,6 +4,7 @@ namespace App\Http\Controllers\V1\Guest;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Services\OrderService;
 use App\Services\PaymentService;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class PaymentController extends Controller
                 return $verify['custom_result'] ?? 'success';
             }
             HookManager::call('payment.notify.verified', $verify);
-            if (!$this->handle($verify['trade_no'], $verify['callback_no'], $verify['amount'] ?? null)) {
+            if (!$this->handle($verify['trade_no'], $verify['callback_no'], $verify['amount'] ?? null, $method, $uuid)) {
                 return $this->fail([400, 'handle error']);
             }
             return (isset($verify['custom_result']) ? $verify['custom_result'] : 'success');
@@ -36,12 +37,20 @@ class PaymentController extends Controller
         }
     }
 
-    private function handle($tradeNo, $callbackNo, $amount = null)
+    private function handle($tradeNo, $callbackNo, $amount = null, $method = null, $uuid = null)
     {
         $order = Order::where('trade_no', $tradeNo)->first();
         if (!$order) {
             Log::warning('Payment callback order not found', ['trade_no' => $tradeNo]);
             return false;
+        }
+        $payment = $order->payment_id ? Payment::find($order->payment_id) : null;
+        if ($method === 'EPay' || $payment?->payment === 'EPay') {
+            if (!$payment || $payment->payment !== 'EPay' || $method !== 'EPay'
+                || (string) $payment->uuid !== (string) $uuid || !is_int($amount) || $amount <= 0) {
+                Log::warning('EPay callback payment mismatch', ['trade_no' => $tradeNo]);
+                return false;
+            }
         }
         if ($amount !== null) {
             $expectedAmount = (int) $order->total_amount + (int) ($order->handling_amount ?? 0);
