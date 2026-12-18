@@ -16,8 +16,95 @@ use Illuminate\Support\Facades\Log;
 class Plugin extends AbstractPlugin
 {
     private const LOCK_KEY = 'plugin:auto_ticket_reply:lock';
+    private bool $automaticReplyInProgress = false;
 
-    public function boot(): void {}
+    public function boot(): void
+    {
+        if (!$this->getBooleanConfig('status', false)) {
+            return;
+        }
+        $this->filter('ticket.reply.admin.native_email', static fn ($enabled) => false);
+        $this->listen('ticket.reply.admin.after', [$this, 'notifyUserOfAdminReply']);
+        $this->listen('ticket.create.after', [$this, 'notifyAdminOfNewTicket']);
+        $this->listen('ticket.reply.user.after', [$this, 'notifyAdminOfUserReply']);
+    }
+
+    public function notifyUserOfAdminReply(array $payload): void
+    {
+        if ($this->automaticReplyInProgress) {
+            return;
+        }
+        [$ticket, $message] = $payload;
+        $this->sendUserReplyEmail($ticket, $message);
+    }
+
+    private function sendUserReplyEmail(Ticket $ticket, TicketMessage $message): void
+    {
+        $user = User::find($ticket->user_id);
+        if (!$user) {
+            return;
+        }
+
+        try {
+            $emailSubject = trim((string) $this->getConfig('email_subject', '工单回复')) ?: '工单回复';
+            $emailTemplate = trim((string) $this->getConfig('email_template', 'cronnotify')) ?: 'cronnotify';
+            SendEmailJob::dispatch([
+                'email' => $user->email,
+                'subject' => $emailSubject,
+                'template_name' => $emailTemplate,
+                'template_value' => [
+                    'content' => "主题：{$ticket->subject}\n回复内容：{$message->message}",
+                    'subject' => $emailSubject,
+                    'name' => admin_setting('app_name', 'XBoard'),
+                    'url' => admin_setting('app_url', ''),
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('AutoTicketReply user notification failed', ['ticket_id' => $ticket->id, 'exception' => $e->getMessage()]);
+        }
+    }
+
+    public function notifyAdminOfNewTicket(Ticket $ticket): void
+    {
+        $this->notifyAdmin($ticket, true);
+    }
+
+    public function notifyAdminOfUserReply(Ticket $ticket): void
+    {
+        $this->notifyAdmin($ticket, false);
+    }
+
+    private function notifyAdmin(Ticket $ticket, bool $created): void
+    {
+        if (!$this->getBooleanConfig('status', false) || !$this->getBooleanConfig('admin_reply_email_enabled', false)) {
+            return;
+        }
+
+        $email = trim((string) $this->getConfig('admin_notification_email', ''));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            Log::warning('AutoTicketReply administrator notification email is invalid');
+            return;
+        }
+
+        try {
+            $subject = ($created ? '用户创建工单 #' : '用户回复工单 #') . $ticket->id;
+            $action = $created ? '用户已创建工单' : '用户已回复工单';
+            $content = "工单编号：{$ticket->id}\n工单主题：{$ticket->subject}\n{$action}，请登录后台查看。";
+            SendEmailJob::dispatch([
+                'email' => $email,
+                'subject' => $subject,
+                'template_name' => trim((string) $this->getConfig('email_template', 'cronnotify')) ?: 'cronnotify',
+                'template_value' => [
+                    'content' => $content,
+                    'subject' => $subject,
+                    'name' => admin_setting('app_name', 'XBoard'),
+                    'url' => admin_setting('app_url', ''),
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('AutoTicketReply administrator notification failed', ['ticket_id' => $ticket->id, 'exception' => $e->getMessage()]);
+        }
+    }
     public function install(): void {}
     public function cleanup(): void {}
 
@@ -136,6 +223,7 @@ class Plugin extends AbstractPlugin
     private function notifyAfterReply(Ticket $ticket, TicketMessage $message, User $user, bool $enableLog): void
     {
         // The record has committed. A Hook failure can no longer roll back the reply.
+        $this->automaticReplyInProgress = true;
         try {
             HookManager::call('ticket.reply.admin.after', [$ticket, $message]);
         } catch (\Throwable $e) {
@@ -143,24 +231,11 @@ class Plugin extends AbstractPlugin
                 'ticket_id' => $ticket->id,
                 'exception' => $e->getMessage(),
             ]);
+        } finally {
+            $this->automaticReplyInProgress = false;
         }
 
-        $emailSubject = trim((string) $this->getConfig('email_subject', '工单回复')) ?: '工单回复';
-        $emailTemplate = trim((string) $this->getConfig('email_template', 'cronnotify')) ?: 'cronnotify';
-
-        SendEmailJob::dispatch([
-            'email' => $user->email,
-            'subject' => $emailSubject,
-            'template_name' => $emailTemplate,
-            'template_value' => [
-                'content' => $message->message,
-                'subject' => $emailSubject,
-                'name' => admin_setting('app_name', 'XBoard'),
-                'url' => admin_setting('app_url', ''),
-            ],
-        ]);
-
-        $this->log($enableLog, 'info', 'AutoTicketReply replied and queued email', [
+        $this->log($enableLog, 'info', 'AutoTicketReply replied', [
             'ticket_id' => $ticket->id,
             'user_id' => $user->id,
             'message_id' => $message->id,

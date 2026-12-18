@@ -7,7 +7,6 @@ use App\Jobs\SendEmailJob;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Models\User;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use App\Services\Plugin\HookManager;
 
@@ -67,7 +66,9 @@ class TicketService
             DB::rollBack();
             throw $e;
         }
-        $this->sendEmailNotify($ticket, $ticketMessage);
+        if (HookManager::filter('ticket.reply.admin.native_email', true, $ticket, $ticketMessage)) {
+            $this->sendEmailNotify($ticket, $ticketMessage);
+        }
     }
 
     public function createTicket($userId, $subject, $level, $message)
@@ -103,23 +104,18 @@ class TicketService
         }
     }
 
-    // 半小时内不再重复通知
     private function sendEmailNotify(Ticket $ticket, TicketMessage $ticketMessage)
     {
         $user = User::find($ticket->user_id);
-        $cacheKey = 'ticket_sendEmailNotify_' . $ticket->user_id;
-        if (!Cache::get($cacheKey)) {
-            Cache::put($cacheKey, 1, 1800);
-            SendEmailJob::dispatch([
-                'email' => $user->email,
-                'subject' => '您在' . admin_setting('app_name', 'XBoard') . '的工单得到了回复',
-                'template_name' => 'notify',
-                'template_value' => [
-                    'name' => admin_setting('app_name', 'XBoard'),
-                    'url' => admin_setting('app_url'),
-                    'content' => "主题：{$ticket->subject}\r\n回复内容：{$ticketMessage->message}"
-                ]
-            ]);
-        }
+        SendEmailJob::dispatch([
+            'email' => $user->email,
+            'subject' => '您在' . admin_setting('app_name', 'XBoard') . '的工单得到了回复',
+            'template_name' => 'notify',
+            'template_value' => [
+                'name' => admin_setting('app_name', 'XBoard'),
+                'url' => admin_setting('app_url'),
+                'content' => "主题：{$ticket->subject}\r\n回复内容：{$ticketMessage->message}"
+            ]
+        ]);
     }
 }

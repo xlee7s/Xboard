@@ -1,7 +1,7 @@
 {
   "name": "自动工单回复",
   "code": "auto_ticket_reply",
-  "version": "2.1.0",
+  "version": "2.1.4",
   "description": "按关键词自动回复工单，支持账户排除、关键词模式、邮件队列与日志。",
   "author": "xlee7s",
   "require": { "xboard": ">=1.0.0" },
@@ -16,6 +16,8 @@
     "excluded_emails": { "type": "text", "default": "", "label": "排除邮箱", "description": "这些邮箱账户的工单不会自动回复。支持换行、逗号或分号分隔。" },
     "email_template": { "type": "string", "default": "cronnotify", "label": "邮件模板名", "description": "使用当前邮件主题目录下的模板名称，例如 cronnotify。" },
     "email_subject": { "type": "string", "default": "工单回复", "label": "邮件标题", "description": "自动回复邮件的标题。" },
+    "admin_reply_email_enabled": { "type": "boolean", "default": false, "label": "用户工单邮件通知管理员", "description": "开启后，用户创建或回复工单成功时发送邮件给管理员。" },
+    "admin_notification_email": { "type": "string", "default": "", "label": "管理员通知邮箱", "description": "填写接收工单创建和回复通知的邮箱。" },
     "enable_log": { "type": "boolean", "default": true, "label": "记录日志", "description": "记录成功处理、失败和 Hook 异常；错误与警告始终记录。" }
   }
 }
